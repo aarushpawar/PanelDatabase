@@ -71,3 +71,5 @@ _site/
 # Uncomment if needed
 # *.jpg filter=lfs diff=lfs merge=lfs -text
 # *.png filter=lfs diff=lfs merge=lfs -text
+.env
+alpaca_config.json

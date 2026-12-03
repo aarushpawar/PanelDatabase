@@ -39,11 +39,10 @@ STITCHED_DIR = SCRIPT_DIR / "data" / "stitched"
 OUTPUT_DIR = SCRIPT_DIR / "data" / "panels_original"
 METADATA_FILE = SCRIPT_DIR / "data" / "panel_metadata.json"
 
-# Detection settings - MUCH more conservative
-MIN_PANEL_HEIGHT = 200  # Minimum panel height (increased)
-MIN_WHITE_GAP = 50      # Minimum white gap size to consider splitting
-WHITE_THRESHOLD = 245   # Brightness threshold for "white" rows
-CONTENT_BUFFER = 100    # Large buffer around any detected content
+# Detection settings
+MIN_PANEL_HEIGHT = 150  # Minimum panel height
+MIN_WHITE_GAP = 80      # Minimum white gap size (larger for safety)
+WHITE_THRESHOLD = 240   # Brightness threshold for "white" rows
 MAX_PANEL_HEIGHT = 3000 # Maximum panel height before forcing a split
 
 # Create output directories
@@ -90,25 +89,15 @@ def stitch_episode_images(episode_dir):
 
 def detect_content_regions(image):
     """
-    Detect ALL content in the image using edge detection.
+    Detect content rows using brightness.
     Returns array where True = has content, False = empty/white
     """
-    height = image.shape[0]
-
     # Convert to grayscale
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-    # Method 1: Brightness check (white = empty)
+    # Brightness check (white = empty)
     brightness = np.mean(gray, axis=1)  # Average brightness per row
-    is_white = brightness > WHITE_THRESHOLD
-
-    # Method 2: Edge detection (catches all drawn lines/content)
-    edges = cv2.Canny(gray, 30, 100)  # Lower thresholds to catch more edges
-    edge_density = np.sum(edges, axis=1)  # Count edge pixels per row
-    has_edges = edge_density > 50  # If more than 50 edge pixels, consider it content
-
-    # Combine: A row is "empty" only if it's white AND has no edges
-    has_content = ~is_white | has_edges
+    has_content = brightness < WHITE_THRESHOLD  # Content is NOT white
 
     return has_content
 
@@ -166,7 +155,6 @@ def find_safe_split_points(image, has_content):
 def create_panels_from_gaps(image, gaps, has_content):
     """
     Create panel boundaries from detected gaps.
-    Adds large buffer zones around content to avoid cutting through anything.
     """
     height = image.shape[0]
     panels = []
@@ -178,18 +166,6 @@ def create_panels_from_gaps(image, gaps, has_content):
 
         if potential_panel_height < MIN_PANEL_HEIGHT:
             # Panel would be too small, skip this gap
-            continue
-
-        # Extra safety: Check buffer zone around split point
-        split_y = gap['middle']
-        buffer_start = max(0, split_y - CONTENT_BUFFER)
-        buffer_end = min(height, split_y + CONTENT_BUFFER)
-
-        # Check if buffer zone is truly content-free
-        buffer_has_content = np.any(has_content[buffer_start:buffer_end])
-
-        if buffer_has_content:
-            # Buffer zone has content, not safe to split here
             continue
 
         # Safe to split! Create panel
